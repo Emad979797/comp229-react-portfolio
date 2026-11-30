@@ -1,4 +1,6 @@
 import React from "react";
+import { api } from "./api.js";
+import { captureContact } from "./contact.js";
 import { createRoot } from "react-dom/client";
 import {
   HashRouter,
@@ -10,7 +12,8 @@ import {
   useLocation,
 } from "react-router-dom";
 import "./styles.css";
-import { captureContact } from "./contact.js";
+
+const Dashboard = React.lazy(() => import("./Dashboard.jsx"));
 
 // Descriptions reflect the public source code and deployed project pages.
 const projects = [
@@ -73,6 +76,7 @@ function Layout({ children }) {
             "Education",
             "Services",
             "Contact",
+            "Workspace",
           ].map((item) => (
             <NavLink
               key={item}
@@ -97,7 +101,7 @@ function ContactReceipt({ contact }) {
     <aside className="contact-receipt" role="status">
       <h2>Thanks, {contact.firstName}!</h2>
       <p>
-        Your message was captured for this demonstration. No email was sent.
+        Your message was saved to the portfolio database. No email was sent.
       </p>
       <details>
         <summary>Review captured information</summary>
@@ -178,6 +182,10 @@ function About() {
           collaborative electronics marketplace. I am developing my skills in
           React, JavaScript, and responsive interface design.
         </p>
+        <p>
+          I use automated tests to check the portfolio’s navigation and contact
+          form before releasing updates.
+        </p>
         <a
           className="button secondary"
           href={`${import.meta.env.BASE_URL}resume.pdf`}
@@ -188,13 +196,33 @@ function About() {
       </div>
       <img
         className="portrait"
-        src={`${import.meta.env.BASE_URL}profile.png`}
+        src={`${import.meta.env.BASE_URL}profile.webp`}
         alt="Emad Al Nounou wearing a suit and tie"
-        width="1152"
-        height="1536"
+        width="864"
+        height="1152"
+        decoding="async"
       />
     </section>
   );
+}
+function SavedRecords({ resource }) {
+  const [records, setRecords] = React.useState([]);
+  const [error, setError] = React.useState('');
+  React.useEffect(() => {
+    let active = true;
+    api('/' + resource).then(data => { if (active) setRecords(data); })
+      .catch(error => { if (active) setError(error.message); });
+    return () => { active = false; };
+  }, [resource]);
+  return <div className="workspace-records">
+    <h2>{resource === 'projects' ? 'Project updates' : 'Education updates'}</h2>
+    {error && <p role="alert">Unable to load saved records: {error}</p>}
+    {!error && !records.length && <p>No additional records yet.</p>}
+    {records.map(record => <article key={record._id}>
+      <h3>{record.title}</h3>
+      <p>{record.completion?.slice(0, 10)}</p><p>{record.description}</p>
+    </article>)}
+  </div>;
 }
 function Projects() {
   return (
@@ -238,6 +266,7 @@ function Projects() {
           </article>
         ))}
       </div>
+      <SavedRecords resource="projects" />
     </section>
   );
 }
@@ -277,6 +306,7 @@ function Education() {
           <h3>University of Sana'a</h3>
         </article>
       </div>
+      <SavedRecords resource="qualifications" />
     </section>
   );
 }
@@ -316,11 +346,21 @@ function Services() {
 }
 function Contact() {
   const navigate = useNavigate();
-  function submit(e) {
+  const [error, setError] = React.useState('');
+  const [busy, setBusy] = React.useState(false);
+  const [contact, setContact] = React.useState({ firstName: '', lastName: '', email: '', phone: '', message: '' });
+  function updateContact(event) { setContact(current => ({ ...current, [event.target.name]: event.target.value })); }
+  async function submit(e) {
     e.preventDefault();
-    const contact = captureContact(new FormData(e.currentTarget));
-    // Router state carries the captured values to Home without sending an email.
-    navigate("/", { state: { contact } });
+    const submission = captureContact(new FormData(e.currentTarget));
+    setBusy(true); setError('');
+    try {
+      await api('/contacts', { method: 'POST', body: {
+        firstname: submission.firstName, lastname: submission.lastName,
+        email: submission.email, phone: submission.phone, message: submission.message,
+      } });
+      navigate('/', { state: { contact: submission } });
+    } catch (error) { setError(error.message); } finally { setBusy(false); }
   }
   return (
     <section className="contact">
@@ -353,33 +393,33 @@ function Contact() {
         </p>
       </div>
       <form onSubmit={submit}>
+        {error && <p role="alert" className="api-error">{error}</p>}
         <p className="form-note">
-          Demo form: captures your details and returns you to Home. No email is
-          sent.
+          Your message will be saved securely in the portfolio database. No email is sent.
         </p>
         <>
           <label>
             First name
-            <input required name="firstName" autoComplete="given-name" />
+            <input required name="firstName" value={contact.firstName} onChange={updateContact} autoComplete="given-name" />
           </label>
           <label>
             Last name
-            <input required name="lastName" autoComplete="family-name" />
+            <input required name="lastName" value={contact.lastName} onChange={updateContact} autoComplete="family-name" />
           </label>
           <label>
             Email address
-            <input required name="email" type="email" autoComplete="email" />
+            <input required name="email" value={contact.email} onChange={updateContact} type="email" autoComplete="email" />
           </label>
           <label>
             Contact number
-            <input required name="phone" type="tel" autoComplete="tel" />
+            <input required name="phone" value={contact.phone} onChange={updateContact} type="tel" autoComplete="tel" />
           </label>
           <label>
             Message
-            <textarea required name="message" rows="4" />
+            <textarea required name="message" value={contact.message} onChange={updateContact} rows="4" />
           </label>
-          <button className="button" type="submit">
-            Send message
+          <button className="button" type="submit" disabled={busy}>
+            {busy ? "Saving…" : "Send message"}
           </button>
         </>
       </form>
@@ -396,6 +436,7 @@ function App() {
         <Route path="/education" element={<Education />} />
         <Route path="/services" element={<Services />} />
         <Route path="/contact" element={<Contact />} />
+        <Route path="/workspace" element={<React.Suspense fallback={<p role="status">Loading workspace…</p>}><Dashboard /></React.Suspense>} />
       </Routes>
     </Layout>
   );
