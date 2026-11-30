@@ -1,6 +1,6 @@
 import React from "react";
 import { api } from "./api.js";
-import Dashboard from "./Dashboard.jsx";
+import { captureContact } from "./contact.js";
 import { createRoot } from "react-dom/client";
 import {
   HashRouter,
@@ -12,6 +12,8 @@ import {
   useLocation,
 } from "react-router-dom";
 import "./styles.css";
+
+const Dashboard = React.lazy(() => import("./Dashboard.jsx"));
 
 // Descriptions reflect the public source code and deployed project pages.
 const projects = [
@@ -180,6 +182,10 @@ function About() {
           collaborative electronics marketplace. I am developing my skills in
           React, JavaScript, and responsive interface design.
         </p>
+        <p>
+          I use automated tests to check the portfolio’s navigation and contact
+          form before releasing updates.
+        </p>
         <a
           className="button secondary"
           href={`${import.meta.env.BASE_URL}resume.pdf`}
@@ -190,10 +196,11 @@ function About() {
       </div>
       <img
         className="portrait"
-        src={`${import.meta.env.BASE_URL}profile.png`}
+        src={`${import.meta.env.BASE_URL}profile.webp`}
         alt="Emad Al Nounou wearing a suit and tie"
-        width="1152"
-        height="1536"
+        width="864"
+        height="1152"
+        decoding="async"
       />
     </section>
   );
@@ -345,13 +352,14 @@ function Contact() {
   function updateContact(event) { setContact(current => ({ ...current, [event.target.name]: event.target.value })); }
   async function submit(e) {
     e.preventDefault();
+    const submission = captureContact(new FormData(e.currentTarget));
     setBusy(true); setError('');
     try {
       await api('/contacts', { method: 'POST', body: {
-        firstname: contact.firstName, lastname: contact.lastName,
-        email: contact.email, phone: contact.phone, message: contact.message,
+        firstname: submission.firstName, lastname: submission.lastName,
+        email: submission.email, phone: submission.phone, message: submission.message,
       } });
-      navigate('/', { state: { contact } });
+      navigate('/', { state: { contact: submission } });
     } catch (error) { setError(error.message); } finally { setBusy(false); }
   }
   return (
@@ -428,7 +436,7 @@ function App() {
         <Route path="/education" element={<Education />} />
         <Route path="/services" element={<Services />} />
         <Route path="/contact" element={<Contact />} />
-        <Route path="/workspace" element={<Dashboard />} />
+        <Route path="/workspace" element={<React.Suspense fallback={<p role="status">Loading workspace…</p>}><Dashboard /></React.Suspense>} />
       </Routes>
     </Layout>
   );
